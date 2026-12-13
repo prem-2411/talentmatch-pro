@@ -1,119 +1,151 @@
 # TalentMatch Pro
 
-Intelligent recruitment and applicant tracking: candidate profiles and PDF resume parsing, job posting, an **explainable weighted matching algorithm**, application pipeline, interview management, analytics dashboards and a DBMS layer with triggers, stored procedures, views, indexes and audit logging.
+**An intelligent recruitment and applicant tracking system with explainable candidate-job matching.**
 
-**Stack:** React + Vite + Tailwind · FastAPI · MySQL 8 · SQLAlchemy · Pandas · PyMuPDF · Plotly · Pytest
+Candidates build profiles and upload resumes, recruiters post jobs and move applicants through a hiring pipeline, and admins monitor everything through an audit trail. Every match score is broken down so a recruiter can see *why* someone ranks where they do.
+
+> **Live demo:** _add your link here after publishing `docs/` with GitHub Pages_ · **Demo logins:** see [below](#demo-logins)
+
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind-3-06B6D4?logo=tailwindcss&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?logo=mysql&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-27%20passing-2E8B57)
 
 ---
 
-## Quick start
+## Screenshots
 
-### Option A: fastest (no MySQL needed, SQLite)
+**Recruiter pipeline** with the explainable match bar and per-component breakdown
+![Recruiter pipeline](recruiter-pipeline.png)
+
+**Candidate recommendations** ranked by personal match score
+![Candidate recommendations](candidate-recommendations.png)
+
+**Recruitment analytics** (funnel, trends, skill demand, conversion)
+![Analytics dashboard](analytics.png)
+
+**Admin audit log** (written by database triggers)
+![Audit log](audit-log.png)
+
+**Login**
+![Login](login.png)
+
+---
+
+## Highlights
+
+- **Explainable matching.** A weighted algorithm scores each candidate-job pair across skills (40%), experience (25%), education (15%), certifications (10%) and location (10%), and returns a per-component breakdown with matched and missing skills.
+- **Resume parsing.** PDF resumes are read with PyMuPDF to extract skills, education, certifications and years of experience. Candidates review the results before anything is saved.
+- **Full hiring pipeline.** Applied → Shortlisted → Interview → Selected / Rejected, with a status history, interview scheduling (double-booking protection) and feedback. A candidate cannot be selected before interview feedback is recorded.
+- **Three role-based dashboards.** Candidate, recruiter and admin, with ownership checks on every endpoint (recruiters see only their own jobs' applicants; candidates never see internal feedback).
+- **Recruitment analytics.** Hiring funnel, conversion rates, monthly trends, in-demand skills and per-job performance (Pandas + Plotly).
+- **Database engineering.** Normalised MySQL schema with triggers, stored procedures, views, indexes, constraints, transactions and automatic audit logging.
+
+## Architecture
+
+```
+React + Vite + Tailwind  ──►  FastAPI (JWT auth, RBAC)  ──►  MySQL 8
+   (3 role dashboards)         ├─ matching engine (pure Python)    ├─ 18 tables, 4 views
+                               ├─ resume parser (PyMuPDF)          ├─ 12 triggers
+                               ├─ workflow rules + transactions    ├─ 4 stored procedures + 1 function
+                               └─ analytics (Pandas, Plotly)       └─ audit_log, status history
+```
+
+## How the matching works
+
+| Component | Weight | Scoring |
+|---|---|---|
+| Skills | 40 | Required skills count 70%, nice-to-have 30%. Each matched skill earns 50-100% credit by proficiency (1-5). Aliases are normalised (`ReactJS` = `React`). |
+| Experience | 25 | Years held ÷ years required, capped at 100%. Slightly reduced when far above the target range. |
+| Education | 15 | Full marks at or above the required level, −50% per level below. |
+| Certifications | 10 | Share of required certifications held. |
+| Location | 10 | 100% same city or remote, 60% if open to relocation, otherwise 0. |
+
+Weights are configurable through environment variables and are normalised automatically. The algorithm is a pure function, covered by unit tests.
+
+## Database design
+
+- **Integrity:** foreign keys, `CHECK` constraints (ratings, proficiency, date and salary ordering), `UNIQUE (job_id, candidate_id)` to stop duplicate applications.
+- **Triggers:** audit logging on users, jobs, applications, interviews and feedback; status history; the legal stage transitions are enforced *inside the database*; applications to closed or expired jobs are rejected; scheduling the first interview advances the stage.
+- **Stored procedures:** `sp_apply_for_job`, `sp_update_application_status`, `sp_schedule_interview` (transaction, row lock, overlap check, rollback on error) and `sp_hiring_funnel`.
+- **Views:** `vw_hiring_funnel`, `vw_skill_demand`, `vw_monthly_applications`, `vw_candidate_overview`.
+- **Performance:** composite indexes on common lookups and a `FULLTEXT` index for job search.
+- **Accountability:** the API passes the acting user to the database session so triggers record *who* made each change.
+
+Demo queries for all of these are in [`database/demo_queries.sql`](database/demo_queries.sql).
+
+## Getting started
+
+### Option A: quick start (SQLite, no MySQL needed)
 ```bash
-# backend
+# Terminal 1: backend
 cd backend
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-DATABASE_URL=sqlite:///./dev.db python seed.py       # demo data
-DATABASE_URL=sqlite:///./dev.db uvicorn app.main:app --reload
-# frontend (new terminal)
-cd frontend && npm install && npm run dev            # http://localhost:5173
+export DATABASE_URL=sqlite:///./dev.db
+python seed.py
+uvicorn app.main:app --reload          # API docs at http://localhost:8000/docs
+
+# Terminal 2: frontend
+cd frontend
+npm install
+npm run dev                            # http://localhost:5173
 ```
 
-### Option B: MySQL (what the project report describes)
+### Option B: MySQL
 ```bash
 mysql -u root -p < database/01_schema.sql
-mysql -u root -p < database/02_routines.sql          # views, function, procedures, triggers
+mysql -u root -p < database/02_routines.sql
 mysql -u root -p < database/03_seed.sql
-
-cd backend
-cp .env.example .env                                  # put your MySQL password in DATABASE_URL
-pip install -r requirements.txt
-python seed.py                                        # demo users, jobs, applications
-uvicorn app.main:app --reload                         # API docs: http://localhost:8000/docs
-cd ../frontend && npm install && npm run dev          # http://localhost:5173
+cd backend && cp .env.example .env     # set your password in DATABASE_URL
+pip install -r requirements.txt && python seed.py
+uvicorn app.main:app --reload
 ```
 
 ### Option C: Docker
 ```bash
 docker compose up --build
-docker compose exec backend python seed.py
-# open http://localhost:8080   (API docs: http://localhost:8000/docs)
+docker compose exec backend python seed.py     # http://localhost:8080
 ```
 
-### Demo logins (password for all: `Password@123`)
+### Demo logins
+Password for every account: `Password@123`
+
 | Role | Email |
 |---|---|
 | Admin | `admin@talentmatch.demo` |
-| Recruiter | `priya.recruiter@talentmatch.demo`, `arjun.recruiter@talentmatch.demo` |
-| Candidate | `asha.verma@talentmatch.demo` (and 11 more, `firstname.lastname@talentmatch.demo`) |
+| Recruiter | `priya.recruiter@talentmatch.demo` |
+| Candidate | `asha.verma@talentmatch.demo` |
 
-The login page has one-click buttons for the demo accounts.
-
----
-
-## Feature map
-
-| Requirement | Where it lives |
-|---|---|
-| Secure registration, auth, RBAC | `backend/app/routers/auth.py`, `deps.py` (JWT + bcrypt, `require_roles`) |
-| Candidate profile, skills, education, experience | `routers/candidates.py`, `frontend/src/pages/CandidateProfile.jsx` |
-| Resume upload + information extraction | `services/resume_parser.py` (PyMuPDF), review-before-save flow in the profile page |
-| Job posting, search, filters | `routers/jobs.py` (title/description/location/skill/type/remote filters + pagination) |
-| Weighted matching, explainable ranking | `services/matching.py`, `GET /api/jobs/{id}/ranked-candidates` |
-| Application tracking (applied → shortlisted → interview → selected / rejected) | `services/workflow.py`, `routers/applications.py` |
-| Interview scheduling, feedback, evaluation | `routers/interviews.py` (double-booking protection, feedback gate before selection) |
-| Analytics dashboards | `services/analytics.py` (Pandas) + Plotly charts |
-| Audit logging, validation, procedures, triggers, indexing, transactions | `database/01_schema.sql`, `database/02_routines.sql` |
-
-## The matching algorithm
-
-Each candidate-job pair gets five component scores (0-100), combined with weights (default **skills 40, experience 25, education 15, certifications 10, location 10**, configurable in `.env` via `W_SKILLS` etc. and normalised automatically):
-
-| Component | How it is scored |
-|---|---|
-| Skills | Required skills weigh 70%, nice-to-have 30%. Each matched skill earns 50%-100% credit depending on the candidate's proficiency (1-5). Aliases are normalised (`ReactJS` = `React`). |
-| Experience | `years held / years required`, capped at 100%. Slightly reduced if far above the job's target range. |
-| Education | Full marks at or above the required level; −50% per level below. |
-| Certifications | Share of required certifications held (substring match). |
-| Location | 100% same city or remote, 60% if open to relocation, otherwise 0. |
-
-The result includes a per-component breakdown (matched skills, missing skills, plain-English detail) so recruiters can see *why* someone ranks where they do. In the UI this is the segmented bar: **segment width = weight, fill = score earned**. The score is stored on each application at apply-time, and recomputed live for browsing, recommendations and talent-pool search.
-
-## Database design highlights
-
-* **Normalised (3NF)** schema, 19 tables, InnoDB, utf8mb4, foreign keys with sensible cascades.
-* **Validation** via `CHECK` constraints (ratings, proficiency, date ordering, salary ranges), `UNIQUE (job_id, candidate_id)` to prevent duplicate applications, `ENUM` stage columns.
-* **Indexes:** `(status, posted_at)`, `(job_id, status)`, `(interviewer_id, scheduled_at)`, `FULLTEXT(title, description)`, skill lookups, audit lookups. Check with `EXPLAIN` in `database/demo_queries.sql`.
-* **Triggers:** audit logging on users/jobs/applications/interviews/feedback; status history; a `BEFORE UPDATE` trigger enforces the legal stage transitions *inside the database*; a `BEFORE INSERT` trigger blocks applications to closed/expired jobs and interviews for non-shortlisted candidates; scheduling the first interview auto-advances the stage; feedback marks the interview completed.
-* **Stored procedures:** `sp_apply_for_job`, `sp_update_application_status`, `sp_schedule_interview` (transaction, row lock, overlap check, rollback on error), `sp_hiring_funnel`; plus function `fn_candidate_experience_years`.
-* **Views:** `vw_hiring_funnel`, `vw_skill_demand`, `vw_monthly_applications`, `vw_candidate_overview`.
-* **Who made the change?** The API sets `@app_user_id` on the DB session for each request, and the triggers write it into `audit_log.changed_by`.
-* When running on SQLite (quick start) there are no triggers, so `services/workflow.py` writes the same history/audit rows itself. Behaviour is identical for the user.
-
-## API overview
-Interactive docs at `/docs`. Main groups: `/api/auth`, `/api/candidates/me/*`, `/api/jobs`, `/api/applications`, `/api/interviews`, `/api/analytics`, `/api/admin`.
-
-## Tests
+## Testing
 ```bash
-cd backend && pytest -q                                     # SQLite, 27 tests
-TEST_DATABASE_URL="mysql+pymysql://user:pass@localhost/talentmatch" pytest tests/test_api.py -q   # against real MySQL + triggers
+cd backend && pytest -q
 ```
-Covers the matching algorithm (weights, aliases, edge cases), resume parsing (including a generated PDF), and the full API lifecycle: registration, role-based access, profile building, resume upload, job CRUD and ownership, apply, duplicate prevention, illegal transitions, interview clash detection, feedback gate, hidden feedback for candidates, analytics scoping, admin user control and audit log.
-(The MySQL run recreates tables: use a scratch database. `01_schema.sql` drops and recreates everything.)
-
-## Project layout
+27 tests: the matching algorithm (weights, aliases, edge cases), resume parsing (including a generated PDF), and the full API lifecycle: role-based access, profile building, resume upload, apply, duplicate prevention, illegal stage transitions, interview clash detection, the feedback gate, analytics scoping and admin controls. The API tests also pass against a real MySQL-compatible server with all triggers active:
+```bash
+TEST_DATABASE_URL="mysql+pymysql://user:pass@localhost/scratch_db" pytest tests/test_api.py -q
 ```
-database/    01_schema.sql  02_routines.sql  03_seed.sql  demo_queries.sql
-backend/     app/{core,routers,services}  models.py  schemas.py  seed.py  tests/
-frontend/    src/{pages,components,lib}
-docker-compose.yml
+(The schema script drops and recreates tables, so use a scratch database.)
+
+## Browser demo (GitHub Pages)
+[`docs/index.html`](docs/index.html) is a self-contained, browser-only demo of the matching and pipeline (no backend). To publish it: **Settings → Pages → Branch `main`, folder `/docs`**.
+
+## Project structure
+```
+database/    01_schema.sql · 02_routines.sql · 03_seed.sql · demo_queries.sql
+backend/     app/{core, routers, services} · models.py · schemas.py · seed.py · tests/
+frontend/    src/{pages, components, lib}
+docs/        index.html  (browser-only demo)
 ```
 
-## Security notes
-Passwords hashed with bcrypt; JWT access tokens; every endpoint checks role and ownership (a recruiter can only see their own jobs' applicants; candidates never see interview feedback); resume uploads are validated as PDFs and size-limited. **Before deploying:** set a strong `SECRET_KEY`, restrict `CORS_ORIGINS`, serve over HTTPS and change the demo passwords.
+## Security
+bcrypt password hashing, JWT access tokens, role and ownership checks on every endpoint, PDF-only size-limited uploads. Before any real deployment set a strong `SECRET_KEY`, restrict `CORS_ORIGINS`, use HTTPS and change the demo passwords.
 
-## Known limits (honest list)
-* Resume parsing is rule-based. It works well on text-based PDFs with standard section headings, and always shows its results for review, but will miss unusual layouts. Scanned image PDFs need OCR (not included).
-* No email notifications (status changes are visible in the app only).
-* Changing a user's role after creation is intentionally unsupported.
+## Limitations
+- Resume parsing is rule-based. It works best on text-based PDFs with standard section headings and does not OCR scanned images.
+- No email notifications yet.
+
+## Possible next steps
+Semantic skill matching with embeddings, OCR for scanned resumes, email and calendar integration, and CI with GitHub Actions.
