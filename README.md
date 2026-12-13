@@ -18,27 +18,26 @@ Candidates build profiles and upload resumes, recruiters post jobs and move appl
 ## Screenshots
 
 **Recruiter pipeline** with the explainable match bar and per-component breakdown
-![Recruiter pipeline](recruiter-pipeline.png)
+![Recruiter pipeline]
 
 <img width="2160" height="1650" alt="recruiter-pipeline" src="https://github.com/user-attachments/assets/94d78548-b4e7-4ab1-abf7-2ce701dff33b" />
 
 **Candidate recommendations** ranked by personal match score
-![Candidate recommendations](candidate-recommendations.png)
-
+![Candidate recommendations]
 <img width="2160" height="1350" alt="candidate-recommendations" src="https://github.com/user-attachments/assets/698fb200-f35c-4ccc-997b-69e3825be300" />
 
 **Recruitment analytics** (funnel, trends, skill demand, conversion)
-![Analytics dashboard](analytics.png)
+![Analytics dashboard]
 
 <img width="2160" height="1875" alt="analytics" src="https://github.com/user-attachments/assets/42a79df9-62bd-4f73-9c08-b7c667aad430" />
 
 **Admin audit log** (written by database triggers)
-![Audit log](audit-log.png)
+![Audit log]
 
 <img width="2160" height="1350" alt="audit-log" src="https://github.com/user-attachments/assets/5fad0760-aea9-4c43-83d4-3a65756d6d6a" />
 
 **Login**
-![Login](login.png)
+![Login]
 
 <img width="2160" height="1350" alt="login" src="https://github.com/user-attachments/assets/2ff1d02e-8398-428d-8c91-6dca26137c92" />
 
